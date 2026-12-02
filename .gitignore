@@ -1,0 +1,16 @@
+node_modules/
+.next/
+.next-dev/
+.next-inventory-test/
+.env*
+!.env.example
+!.env.staging.example
+*.sqlite
+*.sqlite-*
+*.tsbuildinfo
+next-env.d.ts
+playwright-report/
+test-results/
+.playwright-cli/
+.playwright-browsers/
+qa/

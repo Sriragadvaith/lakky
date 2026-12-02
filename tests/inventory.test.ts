@@ -1,0 +1,63 @@
+import { strict as assert } from "node:assert";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { demoData } from "../lib/demo";
+import { inventoryActionSchema, inventoryDay, purchaseList, quantityLimit, stockStatus } from "../lib/inventory";
+import { inventorySnapshot, saveInventory } from "../lib/inventory-db";
+
+test("inventory tracks real counts, purchase targets and daily verification in SQLite", async () => {
+  const path = join(await mkdtemp(join(tmpdir(), "lakky-inventory-unit-")), "inventory.sqlite");
+  process.env.INVENTORY_DB_PATH = path;
+  const starting = inventorySnapshot();
+  const allVariants = demoData.products.filter(product => product.active).flatMap(product => product.variants.filter(variant => variant.active));
+  assert.equal(starting.items.length, allVariants.length + 17);
+  assert.equal(Object.getPrototypeOf(starting.items[0]), Object.prototype);
+  assert(allVariants.every(variant => starting.items.some(item => item.sku === variant.sku)));
+  assert(starting.items.every(item => item.quantity === null && item.verifiedOn === null));
+  assert.equal(purchaseList(starting.items).length, 0);
+  assert.equal(inventoryDay(new Date("2026-01-01T18:29:59.999Z")), "2026-01-01");
+  assert.equal(inventoryDay(new Date("2026-01-01T18:30:00.000Z")), "2026-01-02");
+
+  const source = starting.items.find(item => item.sku === "PRINT-A4")!;
+  assert.throws(() => saveInventory({ action: "verify", id: source.id, revision: source.revision }), { status: 400 });
+  const zeroResult = saveInventory({ action: "count", id: source.id, revision: source.revision, quantity: 0 });
+  assert("item" in zeroResult);
+  const zero = zeroResult.item;
+  assert.equal(stockStatus(zero), "missing");
+  assert.equal(zero.verifiedOn, starting.today);
+  assert.equal(purchaseList(inventorySnapshot().items)[0].buy, 10);
+  assert.throws(() => saveInventory({ action: "count", id: source.id, revision: source.revision, quantity: 2 }), { status: 409 });
+  const lowResult = saveInventory({ action: "count", id: zero.id, revision: zero.revision, quantity: 3 });
+  assert("item" in lowResult);
+  const low = lowResult.item;
+  assert.equal(stockStatus(low), "low");
+  assert.equal(purchaseList(inventorySnapshot().items)[0].buy, 7);
+
+  const external = new DatabaseSync(path);
+  const yesterday = inventoryDay(new Date(Date.now() - 86_400_000));
+  external.prepare("UPDATE stock_checks SET day = ? WHERE item_id = ?").run(yesterday, low.id);
+  const verification = saveInventory({ action: "verify", id: low.id, revision: low.revision });
+  assert("item" in verification);
+  assert.equal(verification.item.verifiedOn, starting.today);
+  assert.equal(external.prepare("SELECT count(*) AS amount FROM stock_checks WHERE item_id = ?").get(low.id)?.amount, 2);
+  assert.equal(external.prepare("SELECT quantity FROM items WHERE id = ?").get(low.id)?.quantity, 3);
+  external.close();
+
+  const details = { sku: "QA-WATER", name: "Test water", pack: "500 ml", department: "beverages", minimum: 1, target: 4 };
+  const addedResult = saveInventory({ action: "create", details, quantity: null });
+  assert("item" in addedResult);
+  const added = addedResult.item;
+  assert.equal(stockStatus(added), "uncounted");
+  assert.throws(() => saveInventory({ action: "create", details, quantity: 2 }), { status: 409 });
+  assert.equal(inventoryActionSchema.safeParse({ action: "edit", id: added.id, revision: added.revision, details: { ...details, target: 1 } }).success, false);
+  assert.equal(inventoryActionSchema.safeParse({ action: "count", id: added.id, revision: added.revision, quantity: quantityLimit + 1 }).success, false);
+  saveInventory({ action: "supplier", phone: "9670000000" });
+  saveInventory({ action: "location", location: { name: "Test city", latitude: 16.3, longitude: 80.4 } });
+  assert.equal(inventorySnapshot().settings.supplierPhone, "9670000000");
+  assert.equal(inventorySnapshot().settings.weatherLocation?.name, "Test city");
+  saveInventory({ action: "location", location: null });
+  assert.equal(inventorySnapshot().settings.weatherLocation, null);
+});

@@ -1,0 +1,46 @@
+{
+  "name": "smart-general-store",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "dev": "next dev --webpack --hostname 127.0.0.1",
+    "build": "next build --webpack",
+    "start": "next start --hostname 127.0.0.1",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "test:e2e": "playwright test",
+    "test:browsers": "playwright test --config=playwright.browsers.config.ts",
+    "build:showroom": "node scripts/build-showroom.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5",
+    "@fontsource-variable/noto-sans-telugu": "^5",
+    "@fontsource-variable/playfair-display": "^5",
+    "@react-three/fiber": "^9",
+    "@supabase/ssr": "^0.8",
+    "@supabase/supabase-js": "^2",
+    "lucide-react": "^0.577.0",
+    "next": "^16",
+    "react": "^19",
+    "react-dom": "^19",
+    "three": "^0.183.0",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@electric-sql/pglite": "^0.6.1",
+    "@playwright/test": "^1",
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "^0.183.0",
+    "eslint": "^9",
+    "eslint-config-next": "^16",
+    "tailwindcss": "^4",
+    "tsx": "^4",
+    "typescript": "^5"
+  }
+}
